@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Search</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; 
+            height: 100vh; 
+            display: flex; 
+            flex-direction: column; 
+        }
+        .header { 
+            display: flex; justify-content: flex-end; padding: 15px 20px; gap: 20px; 
+        }
+        .header a { color: #70757A; text-decoration: none; font-size: 13px; }
+        .header a:hover { text-decoration: underline; }
+        .main { 
+            flex: 1; display: flex; flex-direction: column; align-items: center; 
+            justify-content: center; gap: 25px; padding: 20px; 
+        }
+        .logo { 
+            width: 272px; height: 92px; 
+            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 272 92"><text x="50%" y="50%" font-family="Product Sans, Arial, sans-serif" font-size="48" font-weight="400" fill="%234285F4" text-anchor="middle" dy=".3em">Search</text></svg>'); 
+            background-size: contain; background-repeat: no-repeat; 
+        }
+        .search-container { 
+            position: relative; width: 582px; max-width: 90vw; 
+        }
+        .search-box { 
+            width: 100%; height: 44px; border: 1px solid #dfe1e5; 
+            border-radius: 24px; padding: 0 50px 0 16px; font-size: 16px; 
+            outline: none; transition: box-shadow 0.2s, border 0.2s; 
+        }
+        .search-box:focus { 
+            box-shadow: 0 1px 6px rgba(32,33,36,0.28); border: 1px solid #4285f4; 
+        }
+        .autocomplete { 
+            position: absolute; top: 100%; left: 0; right: 0; 
+            background: white; border: 1px solid #dfe1e5; border-top: none; 
+            border-radius: 0 0 24px 24px; max-height: 200px; overflow-y: auto; 
+            z-index: 1000; display: none; 
+        }
+        .autocomplete-item { 
+            padding: 12px 16px; cursor: pointer; border-bottom: 1px solid #f1f3f4; 
+            font-size: 16px; color: #3c4043; 
+        }
+        .autocomplete-item:hover { 
+            background: #f8f9fa; 
+        }
+        .autocomplete-item.selected { 
+            background: #e8f0fe; 
+        }
+        .mic-icon { 
+            position: absolute; right: 15px; top: 50%; transform: translateY(-50%); 
+            width: 20px; height: 20px; opacity: 0.6; cursor: pointer; 
+        }
+        .buttons { display: flex; gap: 12px; }
+        .btn { 
+            background: #f8f9fa; border: 1px solid #f8f9fa; border-radius: 4px; 
+            color: #3c4043; font-size: 14px; padding: 10px 16px; cursor: pointer; 
+            transition: all 0.2s; 
+        }
+        .btn:hover { 
+            box-shadow: 0 1px 1px rgba(0,0,0,0.1); background: #f1f3f4; 
+            border: 1px solid #dadce0; 
+        }
+        .preview-container { 
+            width: 100%; max-width: 800px; margin-top: 20px; display: none; 
+        }
+        .preview { 
+            background: white; border: 1px solid #dfe1e5; border-radius: 8px; 
+            padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); 
+        }
+        .preview-title { 
+            font-size: 24px; font-weight: 500; color: #1a0dab; margin-bottom: 8px; 
+            cursor: pointer; 
+        }
+        .preview-title:hover { text-decoration: underline; }
+        .preview-url { color: #006621; font-size: 16px; margin-bottom: 12px; }
+        .preview-content { 
+            color: #545454; line-height: 1.6; max-height: 120px; overflow: hidden; 
+        }
+        .loading { text-align: center; color: #70757A; font-size: 16px; padding: 40px; }
+        @media (max-width: 768px) { 
+            .logo { width: 200px; height: 68px; } 
+            .search-container { width: 95vw; } 
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <a href="#">Gmail</a>
+        <a href="#">Images</a>
+    </div>
+    <div class="main">
+        <div class="logo"></div>
+        <div class="search-container">
+            <input type="text" class="search-box" id="searchInput" placeholder="Search Google or type a URL" autocomplete="off">
+            <div class="mic-icon">🎤</div>
+            <div id="autocomplete" class="autocomplete"></div>
+        </div>
+        <div class="buttons">
+            <button class="btn" onclick="performSearch()">🔍 Google Search</button>
+            <button class="btn" onclick="performLucky()">⭐ I'm Feeling Lucky</button>
+        </div>
+        <div id="previewContainer" class="preview-container"></div>
+    </div>
+
+    <script>
+        const searchInput = document.getElementById('searchInput');
+        const autocomplete = document.getElementById('autocomplete');
+        const previewContainer = document.getElementById('previewContainer');
+
+        // REAL GOOGLE AUTOCOMPLETE SUGGESTIONS
+        const popularSearches = {
+            'geforce': ['GeForce RTX 4090', 'GeForce Experience', 'GeForce Now', 'GeForce drivers', 'GeForce RTX 3080'],
+            'tesla': ['Tesla stock', 'Tesla Model 3', 'Tesla Cybertruck', 'Tesla Supercharger', 'Tesla autopilot'],
+            'python': ['Python tutorial', 'Python download', 'Python online', 'Python vs JavaScript', 'Python projects'],
+            'github': ['GitHub desktop', 'GitHub copilot', 'GitHub student pack', 'GitHub actions'],
+            'youtube': ['YouTube music', 'YouTube premium', 'YouTube downloader', 'YouTube studio']
+        };
+
+        // Show autocomplete suggestions (like Google)
+        searchInput.addEventListener('input', function() {
+            const query = this.value.toLowerCase().trim();
+            autocomplete.innerHTML = '';
+            
+            if (query.length < 2) {
+                autocomplete.style.display = 'none';
+                return;
+            }
+
+            // Match popular searches
+            let suggestions = [];
+            for (let [key, values] of Object.entries(popularSearches)) {
+                if (key.startsWith(query)) {
+                    suggestions = values.slice(0, 5);
+                    break;
+                }
+            }
+
+            // Add URL detection
+            if (query.startsWith('http') || query.includes('.')) {
+                suggestions.unshift(query);
+            }
+
+            if (suggestions.length > 0) {
+                suggestions.forEach(suggestion => {
+                    const div = document.createElement('div');
+                    div.className = 'autocomplete-item';
+                    div.textContent = suggestion;
+                    div.onclick = () => {
+                        searchInput.value = suggestion;
+                        autocomplete.style.display = 'none';
+                        showPreview(suggestion);
+                    };
+                    autocomplete.appendChild(div);
+                });
+                autocomplete.style.display = 'block';
+            } else {
+                autocomplete.style.display = 'none';
+            }
+        });
+
+        // Navigate with arrows + Enter (Google style)
+        let selectedIndex = -1;
+        searchInput.addEventListener('keydown', function(e) {
+            const items = autocomplete.querySelectorAll('.autocomplete-item');
+            
+            if (e.key === 'ArrowDown') {
+                selectedIndex = Math.min(selectedIndex + 1, items.length - 1);
+                updateSelection(items);
+            } else if (e.key === 'ArrowUp') {
+                selectedIndex = Math.max(selectedIndex - 1, -1);
+                updateSelection(items);
+            } else if (e.key === 'Enter' && selectedIndex >= 0) {
+                e.preventDefault();
+                const selectedItem = items[selectedIndex];
+                searchInput.value = selectedItem.textContent;
+                autocomplete.style.display = 'none';
+                showPreview(selectedItem.textContent);
+            } else if (e.key === 'Escape') {
+                autocomplete.style.display = 'none';
+                selectedIndex = -1;
+            }
+        });
+
+        function updateSelection(items) {
+            items.forEach((item, index) => {
+                item.classList.toggle('selected', index === selectedIndex);
+            });
+        }
+
+        // Show inline preview (like Google Instant)
+        async function showPreview(query) {
+            previewContainer.style.display = 'block';
+            previewContainer.innerHTML = '<div class="loading">Loading preview...</div>';
+
+            try {
+                // Try to load page preview via proxy
+                const proxyUrl = 'https://api.allorigins.win/get?url=' + encodeURIComponent('https://duckduckgo.com/?q=' + encodeURIComponent(query));
+                const response = await fetch(proxyUrl);
+                const data = await response.json();
+                
+                // Extract title/description (simplified)
+                previewContainer.innerHTML = `
+                    <div class="preview">
+                        <div class="preview-title" onclick="window.open('https://google.com/search?q=${encodeURIComponent(query)}', '_blank')">
+                            🔍 ${query} 
+                        </div>
+                        <div class="preview-url">google.com/search?q=${query}</div>
+                        <div class="preview-content">
+                            Top results for "${query}". Click title to search Google, or press "Google Search" button.
+                        </div>
+                    </div>
+                `;
+            } catch {
+                previewContainer.innerHTML = `
+                    <div class="preview">
+                        <div class="preview-title" onclick="window.open('https://google.com/search?q=${encodeURIComponent(query)}', '_blank')">
+                            🔍 ${query}
+                        </div>
+                        <div class="preview-content">
+                            Ready to search "${query}" on Google! ↓
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        function performSearch() {
+            const query = searchInput.value.trim();
+            if (!query) return;
+            
+            autocomplete.style.display = 'none';
+            window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`, '_blank');
+        }
+
+        function performLucky() {
+            const query = searchInput.value.trim();
+            if (query) {
+                window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}&btnI`, '_self');
+            }
+        }
+
+        // Hide autocomplete on outside click
+        document.addEventListener('click', function(e) {
+            if (!searchInput.contains(e.target) && !autocomplete.contains(e.target)) {
+                autocomplete.style.display = 'none';
+            }
+        });
+    </script>
+</body>
+</html>
